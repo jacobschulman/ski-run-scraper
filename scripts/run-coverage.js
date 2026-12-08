@@ -332,6 +332,7 @@ async function main() {
     path.join(out, "candidate.json"),
     JSON.stringify(candidate, null, 2),
   );
+  require("../lib/coverage-cache").maintainCache(path.dirname(out));
   let count = 0;
   for (const r of candidate.records) {
     console.log(

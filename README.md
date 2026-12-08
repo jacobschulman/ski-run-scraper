@@ -10,6 +10,8 @@ publisher. Snow, terrain and lift status fail independently; rejected observatio
 preserve the last accepted files and never become invented zero/closed reports.
 
 - Per-resort health and reasons: `data/coverage.json`.
+- Diagnostic candidates are gzip-compressed and retained for seven days;
+  published historical records are retained.
 - Current terrain, snow and lift aggregates: `data/latest.json`,
   `data/latest-snow.json`, `data/latest-lifts.json`.
 - Leaderboards: `data/aggregates/latest.json`, rebuilt only from capabilities
