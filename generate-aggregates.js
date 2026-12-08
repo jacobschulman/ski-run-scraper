@@ -540,7 +540,9 @@ function extractForecast(snowData) {
 }
 
 // Run
-main().catch(err => {
+if (require.main === module) main().catch(err => {
   console.error('Error generating aggregates:', err);
   process.exit(1);
 });
+
+module.exports = {computeSuperlatives, computeRankings, computeRegionalAggregates, computeTotals, extractForecast};
