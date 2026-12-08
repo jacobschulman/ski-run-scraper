@@ -11,6 +11,8 @@ const patterns = [
   "/*",
   "!/data/*",
   "/data/*.json",
+  "/data/aggregates/index.json",
+  "/data/aggregates/latest.json",
   "/data/*/terrain/index.json",
   "/data/*/terrain/latest.json",
   "/data/*/snow/latest.json",
@@ -21,7 +23,11 @@ const patterns = [
 for (const year of new Set([now.getUTCFullYear() - 1, now.getUTCFullYear()]))
   patterns.push(`/data/*/terrain/${year}-*.json`);
 for (const date of dates) {
-  patterns.push(`/data/*/snow/${date}.*`, `/data/*/lifts/${date}.ndjson`);
+  patterns.push(
+    `/data/*/snow/${date}.*`,
+    `/data/*/lifts/${date}.ndjson`,
+    `/data/aggregates/${date}.json`,
+  );
 }
 execFileSync("git", ["sparse-checkout", "set", "--no-cone", "--stdin"], {
   cwd: root,
