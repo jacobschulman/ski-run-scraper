@@ -30,19 +30,23 @@ for (const entry of changes) {
   if (!files.includes(file))
     throw Error("Unrelated change in data checkout: " + file);
 }
-// Existing NDJSON must remain an exact prefix; no history loss even on current dates.
-for (const f of files.filter((f) => f.endsWith(".ndjson"))) {
-  let old;
-  try {
-    old = execFileSync("git", ["show", "HEAD:" + f], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 128 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    continue;
-  }
+// Existing NDJSON must remain an exact prefix; failures to read history abort.
+const streams = files.filter((f) => f.endsWith(".ndjson"));
+const tracked = new Set(
+  streams.length
+    ? git("ls-files", "--", ...streams)
+        .trim()
+        .split("\n")
+    : [],
+);
+for (const f of streams) {
+  if (!tracked.has(f)) continue;
+  const old = execFileSync("git", ["show", "HEAD:" + f], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 128 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   if (!fs.readFileSync(root + "/" + f, "utf8").startsWith(old))
     throw Error("Publication would truncate history: " + f);
 }

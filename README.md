@@ -25,6 +25,8 @@ All 70 resorts are monitored; this does not mean all 70 have current upstream
 reports. Empty, stale, future-dated and inaccessible feeds remain visible in
 coverage health. Australian resorts are labeled off-season in December. The
 source adapters automatically resume publication when valid reports return.
+The Australian adapters use the replacement public report pages. Hotham currently
+provides parseable lift status but not explicit individual trail status.
 
 ```bash
 npm run scrape:coverage                  # read-only candidates in .cache/coverage
@@ -42,7 +44,7 @@ an explicit output manifest, and pushes without force. A concurrent main update
 causes a safe failure followed by a fresh collection on the next timer tick.
 
 Deployment uses a reviewed release of this branch, installed separately from the
-legacy PM2 deploy script. Install the two `hetzner/ski-coverage.*` systemd units and
+legacy PM2 deploy script; `RELEASE_COMMIT` records the installed source revision. Install the two `hetzner/ski-coverage.*` systemd units and
 enable the timer after testing the server's source access and a successful publish.
 Rollback: stop `ski-coverage.timer` and `ski-coverage.service`, then re-enable the
 six-resort GitHub workflow. Do not run the old broad PM2 writers alongside it.
