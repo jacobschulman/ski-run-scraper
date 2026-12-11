@@ -1,4 +1,3 @@
-import datetime as dt
 import importlib.util
 import json
 from pathlib import Path
@@ -28,27 +27,31 @@ class PagesBuild(unittest.TestCase):
         return path
 
     def build(self, **kwargs):
-        return pages.build(self.source, self.output, SHA, dt.date(2026, 12, 11), **kwargs)
+        return pages.build(self.source, self.output, SHA, **kwargs)
 
-    def test_archive_boundary_and_source_preservation(self):
-        old = self.write('data/vail/lifts/2026-11-10.ndjson', '{"timestamp":"old"}\n')
-        current = self.write('data/vail/terrain/2026-11-11.json', '{ "n": 1234567890123456789 }\n')
-        summary = self.write('data/vail/seasons/2025-2026/report.json', '{"archive":true}\n')
+    def test_data_stays_in_repository_and_manifest_stays_on_pages(self):
+        records = [
+            self.write('data/vail/lifts/2026-11-10.ndjson', '{"timestamp":"old"}\n'),
+            self.write('data/vail/terrain/2026-12-11.json', '{ "n": 1234567890123456789 }\n'),
+            self.write('data/vail/seasons/2025-2026/report.json', '{"archive":true}\n'),
+            self.write('data/latest.json', '{"current":true}\n'),
+        ]
+        original = [path.read_bytes() for path in records]
         manifest = self.build()
-        self.assertEqual(manifest['archivedFiles'], 1)
-        self.assertEqual(old.read_text(), '{"timestamp":"old"}\n')
-        self.assertFalse((self.output / old.relative_to(self.source)).exists())
-        for path in [current, summary]:
-            self.assertEqual(path.read_bytes(), (self.output / path.relative_to(self.source)).read_bytes())
-        self.assertEqual(manifest['cutoff'], '2026-11-11')
-        self.assertIn(SHA, manifest['rawBase'])
+        self.assertEqual(manifest['excludedDataFiles'], 4)
+        for path, content in zip(records, original):
+            self.assertEqual(path.read_bytes(), content)
+            self.assertFalse((self.output / path.relative_to(self.source)).exists())
+        self.assertEqual((self.output / 'data/manifest.json').read_bytes(), (self.source / 'data/manifest.json').read_bytes())
+        self.assertTrue(manifest['dataBase'].endswith('/main/'))
+        self.assertEqual(manifest['commit'], SHA)
 
     def test_html_routing_precedes_readers_and_excludes_server_code(self):
         self.write('data/vail/snow.html', '<HTML><HEAD><script>fetch("snow/latest.json")</script></HEAD></HTML>')
         self.write('hetzner/config.json', '{"not":"public"}')
         self.build()
         html = (self.output / 'data/vail/snow.html').read_text()
-        self.assertLess(html.index('../archive-routing.js'), html.index('fetch('))
+        self.assertLess(html.index('../repository-data.js'), html.index('fetch('))
         self.assertFalse((self.output / 'hetzner').exists())
         self.assertIn('location.replace', (self.output / '404.html').read_text())
 
@@ -57,7 +60,7 @@ class PagesBuild(unittest.TestCase):
             self.build(max_bytes=10)
 
     def test_incomplete_checkout_rejected(self):
-        (self.source / 'data/coverage.json').unlink()
+        (self.source / 'data/manifest.json').unlink()
         with self.assertRaisesRegex(ValueError, 'complete checkout'):
             self.build()
         self.assertFalse(self.output.exists())

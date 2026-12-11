@@ -3,11 +3,27 @@ name: Publish GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'index.html'
+      - 'main.css'
+      - 'config.json'
+      - 'dashboards/**'
+      - 'resources/**'
+      - 'lib/**'
+      - 'data/**'
+      - '!data/**/*.json'
+      - '!data/**/*.ndjson'
+      - 'data/manifest.json'
+      - 'scripts/build-pages.py'
+      - 'scripts/pages-data-routing.js'
+      - 'tests/pages-*'
+      - 'tests/test_pages_*'
+      - '.github/workflows/publish-pages.yml'
   pull_request:
     paths:
       - '.github/workflows/publish-pages.yml'
       - 'scripts/build-pages.py'
-      - 'scripts/pages-archive-routing.js'
+      - 'scripts/pages-data-routing.js'
       - 'tests/pages-*'
       - 'tests/test_pages_*'
   workflow_dispatch:
@@ -29,11 +45,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test publication and archive routing
+      - name: Test publication and repository data routing
         run: |
           python3 -m unittest discover -s tests -p 'test_pages_*.py'
-          node --test tests/pages-archive.test.js
-      - name: Build bounded site, retaining historical records in GitHub
+          node --test tests/pages-data.test.js
+      - name: Build interface; data stays in the repository
         run: python3 scripts/build-pages.py --revision "$(git rev-parse HEAD)"
       - name: Record deployment size
         run: cat _site/deployment.json >> "$GITHUB_STEP_SUMMARY"

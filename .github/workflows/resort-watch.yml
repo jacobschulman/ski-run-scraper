@@ -15,7 +15,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +46,6 @@ jobs:
           git commit -m 'data: refresh daily resort opening watch'
           git pull --rebase origin main
           git push origin HEAD:main
-          gh workflow run publish-pages.yml --ref main
       - uses: actions/upload-artifact@v4
         if: always()
         with:
