@@ -573,3 +573,28 @@ Feed-reported openness is not an official opening announcement or independent pr
 of winter operations. The watch does not automatically expand the collector allowlist.
 Raw diagnostics are retained in the workflow artifact for 14 days; historical
 conditions and the active collector are not modified by this workflow.
+
+## Pages publication and historical API records
+
+`Publish GitHub Pages` deploys the dashboards, season reports, indexes, latest
+records, and the most recent 30 days of dated JSON/NDJSON. Older raw observations
+remain unchanged in this repository. Browser data readers and old record bookmarks
+load those archives from the exact Git commit recorded in `deployment.json`.
+
+For external API clients, use
+`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/…`
+for historical records (or replace `main` with `deployment.json`'s `commit` for
+a fixed snapshot). Old dated Pages URLs are no longer raw API endpoints after
+30 days; the Pages 404 document can redirect browser navigation, not API fetches.
+Season summaries and archive selectors remain on Pages.
+
+The build fails before uploading if the uncompressed site exceeds 750 MB.
+Production deployments are serialized and retry a transient failure once. Pages
+must use **GitHub Actions** as its publishing source, rather than building the
+entire main branch. The previous deployment included 1.95 GB / 49,324 files,
+exceeding the documented 1 GB site limit even though its ZIP was only 73 MB.
+
+Collection remains independent: `ski-coverage.timer` on Hetzner runs every
+15 minutes. `data/coverage.json` reports both collection time and per-capability
+source failures; a successful collection does not imply every resort feed is
+available. The older scraper workflows remain disabled.

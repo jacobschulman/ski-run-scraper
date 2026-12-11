@@ -1,19 +1,62 @@
-name: Rebuild existing GitHub Pages site
+name: Publish GitHub Pages
 
-# Pages is configured to build main's repository root automatically on pushes.
-# A second artifact deployment containing only data/ would drop the dashboards.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/publish-pages.yml'
+      - 'scripts/build-pages.py'
+      - 'scripts/pages-archive-routing.js'
+      - 'tests/pages-*'
+      - 'tests/test_pages_*'
   workflow_dispatch:
 
 permissions:
-  pages: write
+  contents: read
+
+# Finish the current publication; keep only the newest queued update.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
 
 jobs:
-  rebuild:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Request the existing branch-based Pages build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: gh api --method POST "repos/$REPOSITORY/pages/builds"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test publication and archive routing
+        run: |
+          python3 -m unittest discover -s tests -p 'test_pages_*.py'
+          node --test tests/pages-archive.test.js
+      - name: Build bounded site, retaining historical records in GitHub
+        run: python3 scripts/build-pages.py --revision "$(git rev-parse HEAD)"
+      - name: Record deployment size
+        run: cat _site/deployment.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.retry.outputs.page_url || steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish site
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Retry a transient Pages failure once
+        id: retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
