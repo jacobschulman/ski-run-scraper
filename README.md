@@ -7,13 +7,13 @@ Automated daily scraper for ski resort grooming, snow, and lift status/waits (Va
 **API Documentation:** https://jacobschulman.github.io/ski-run-scraper/data/index.html
 
 **Quick Links:**
-- All resorts (latest combined groom/snow snapshot): https://jacobschulman.github.io/ski-run-scraper/data/latest.json
-- **Global Leaderboard/Aggregates:** https://jacobschulman.github.io/ski-run-scraper/data/aggregates/latest.json
-- File index (per-resort manifest): https://jacobschulman.github.io/ski-run-scraper/data/index.json
-- Lift wait index (per-resort): `https://jacobschulman.github.io/ski-run-scraper/data/{resort}/lifts/index.json`
-- Terrain index (per-resort): `https://jacobschulman.github.io/ski-run-scraper/data/{resort}/terrain/index.json`
-- Lift wait NDJSON: `https://jacobschulman.github.io/ski-run-scraper/data/{resort}/lifts/{YYYY-MM-DD}.ndjson`
-- Example groom/snow file: https://jacobschulman.github.io/ski-run-scraper/data/keystone/2025-11-06.json
+- All resorts (latest combined groom/snow snapshot): https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/latest.json
+- **Global Leaderboard/Aggregates:** https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/aggregates/latest.json
+- File index (per-resort manifest): https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/index.json
+- Lift wait index (per-resort): `https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/{resort}/lifts/index.json`
+- Terrain index (per-resort): `https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/{resort}/terrain/index.json`
+- Lift wait NDJSON: `https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/{resort}/lifts/{YYYY-MM-DD}.ndjson`
+- Example groom/snow file: https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/keystone/2025-11-06.json
 
 **Aggregates API (for leaderboards):** See [AGGREGATES.md](AGGREGATES.md) for full documentation on building global leaderboards with rankings, superlatives, regional data, and forecasts.
 
@@ -573,3 +573,30 @@ Feed-reported openness is not an official opening announcement or independent pr
 of winter operations. The watch does not automatically expand the collector allowlist.
 Raw diagnostics are retained in the workflow artifact for 14 days; historical
 conditions and the active collector are not modified by this workflow.
+
+## Pages publication and repository data
+
+GitHub Pages hosts the interface. Its data readers fetch JSON and NDJSON directly
+from `https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/…`.
+Current records and all historical observations keep their original paths and
+bytes in Git. Data-only commits do not deploy the site. Raw GitHub responses may
+be cached for several minutes; collection still runs every 15 minutes.
+
+External API clients should use that raw-file base URL. Previously documented
+Pages JSON URLs are no longer raw API endpoints; old browser bookmarks redirect
+to the corresponding record. The PWA manifest stays on Pages because its URLs
+are relative to the site. Current and archived season views read the same
+repository data as other pages.
+
+`Publish GitHub Pages` packages only public interface assets and fails before
+uploading above 50 MB. Production deployments are serialized and retry a
+transient failure once. Pages must use **GitHub Actions** as its publishing
+source, rather than building the entire main branch. The previous deployment
+included 1.95 GB / 49,324 files, exceeding the documented 1 GB site limit even
+though its ZIP was only 73 MB. `deployment.json` records the deployed code commit
+and the data base URL; the data can advance independently of that code commit.
+
+Collection remains independent: `ski-coverage.timer` on Hetzner runs every
+15 minutes. `data/coverage.json` reports both collection time and per-capability
+source failures; a successful collection does not imply every resort feed is
+available. The older scraper workflows remain disabled.
