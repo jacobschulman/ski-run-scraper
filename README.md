@@ -9,7 +9,19 @@ Hetzner using `ski-coverage.timer`. It replaces the six-resort pilot as the prim
 publisher. Snow, terrain and lift status fail independently; rejected observations
 preserve the last accepted files and never become invented zero/closed reports.
 
-- Per-resort health and reasons: `data/coverage.json`.
+- Per-resort health and reasons live in `data/coverage.json`. A `summary-only`
+  resort has dated operating information but no accepted detailed feed.
+  `operatingSummary` records totals and their source, with an optional
+  `outlook` for projected opening dates. It never creates trails or lifts.
+- Copper and Snowbird use their dated DOR snow measurements. Taos uses Ski
+  New Mexico or a resort-reported OpenSnow observation. Colorado Ski Country
+  USA provides individual Aspen mountain summaries and snow when direct reports
+  fail. OnTheSnow supplies dated, resort-matched totals and fallback snow where
+  available. Missing measurements stay null. A mid-mountain depth is separate
+  from base depth.
+- Revelstoke publishes grooming by section. These observations have
+  `coverageScope: "reported-grooming-sections"` and remain outside resort-wide
+  terrain rankings. A grooming observation alone does not establish access.
 - Diagnostic candidates are gzip-compressed and retained for seven days;
   published historical records are retained.
 - Current terrain, snow and lift aggregates: `data/latest.json`,

@@ -111,3 +111,27 @@ test("complete source failures remain visible for every configured resort", asyn
     for (const k of ["terrain", "snow", "lifts"])
       assert.equal(r.outcomes[k].status, "unavailable");
 });
+
+test("summary-only publication leaves snow, terrain and lift history unchanged", () => {
+  const dir = root();
+  try {
+    const operatingSummary = {
+      sourceLastUpdated: now.toISOString(), dataSource: "Vail Resorts",
+      openTrails: 0, totalTrails: 20, openLifts: 0, totalLifts: 7,
+    };
+    const outcomes = Object.fromEntries(["terrain", "lifts", "snow"]
+      .map(k => [k, {status:"unavailable", reason:"empty"}]));
+    const writes = publicationPlan({
+      collectedAt: now.toISOString(), records: [{key:"liberty", date:"2026-12-08", outcomes, operatingSummary}],
+    }, dir, [], now);
+    const health = writes.get("coverage.json");
+    assert.equal(health.summary["summary-only"], 1);
+    assert.equal(health.summary.current, 0);
+    assert.equal(health.summary.terrain, 0);
+    assert.equal(health.resorts.liberty.operatingSummary.totalTrails, 20);
+    assert.equal([...writes.keys()].some(file => file.startsWith("liberty/")), false);
+    assert.equal(writes.get("aggregates/latest.json").resorts.liberty.terrain, null);
+  } finally {
+    fs.rmSync(dir, {recursive:true, force:true});
+  }
+});

@@ -79,11 +79,13 @@ function publicationPlan(candidate, root, trackedFiles = [], now = new Date()) {
       provider: resort.provider,
       capabilities: structuredClone(r.outcomes),
     });
-    row.status = ["terrain", "snow", "lifts"].every((k) => r[k])
+    if (r.operatingSummary) row.operatingSummary = r.operatingSummary;
+    if (r.summaryError) row.summaryError = r.summaryError;
+    row.status = ["terrain", "snow", "lifts"].every((k) => r[k]) && !r.terrain.coverageScope
       ? "current"
       : ["terrain", "snow", "lifts"].some((k) => r[k])
         ? "partial"
-        : "unavailable";
+        : r.operatingSummary ? "summary-only" : "unavailable";
     if (
       resort.timezone.startsWith("Australia/") &&
       !["05", "06", "07", "08", "09", "10"].includes(date.slice(5, 7))
@@ -246,6 +248,7 @@ function publicationPlan(candidate, root, trackedFiles = [], now = new Date()) {
     current: 0,
     partial: 0,
     unavailable: 0,
+    "summary-only": 0,
     "off-season": 0,
   };
   for (const row of Object.values(health.resorts)) health.summary[row.status]++;
