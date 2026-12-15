@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { formatInTimeZone } = require("../lib/coverage-time");
 const fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
@@ -17,7 +18,7 @@ for (const mode of ["append", "truncate", "unrelated", "delete"])
       git("config", "user.email", "test@example.invalid");
       git("config", "commit.gpgsign", "false");
       git("config", "core.hooksPath", "/dev/null");
-      const relative = `vail/lifts/${new Date().toISOString().slice(0, 10)}.ndjson`,
+      const relative = `vail/lifts/${formatInTimeZone(new Date(), "America/Denver", "yyyy-MM-dd")}.ndjson`,
         file = path.join(root, "data", relative);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, '{"old":true}\n');

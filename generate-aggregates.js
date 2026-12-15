@@ -388,10 +388,10 @@ function computeRegionalAggregates(resortData, allResorts) {
       if (data.snow) {
         totals.snow_24h += data.snow['24h'] || 0;
 
-        if (data.snow.base_depth) {
+        if (Number.isFinite(data.snow.base_depth)) {
           avgData.base_depth.push(data.snow.base_depth);
         }
-        if (data.snow.overnight !== undefined) {
+        if (Number.isFinite(data.snow.overnight)) {
           avgData.snow_overnight.push(data.snow.overnight);
         }
       }
