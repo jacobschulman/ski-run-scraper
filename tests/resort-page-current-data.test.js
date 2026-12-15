@@ -48,3 +48,31 @@ test('snow source time is explicit and forecast high is not labeled as Now',()=>
   assert(html.includes('32°/43°'));
   assert(html.includes('Open trails'));
 });
+
+test('a recent operating summary stays separate from last season’s grooming', async () => {
+  const stamp = '2026-11-16T04:00:00Z';
+  const record = {
+    operatingSummary: {sourceLastUpdated: stamp, dataSource: 'Resort', openTrails: 0, totalTrails: 20,
+      outlook: {sourceLastUpdated: stamp, status: 'closed', openingDate: '2026-12-26'}},
+    capabilities: {snow: {status: 'accepted', lastPublished: stamp}}
+  };
+  const p = page(async url => {
+    assert.equal(url, '../coverage.json');
+    return {ok:true, json:async () => ({resorts:{vail:record}})};
+  });
+  p.run(fs.readFileSync('dashboards/shared/published-data.js','utf8'));
+  p.run(`availableDates=['2026-03-15']; currentDate=availableDates[0];
+    terrainData={GroomingAreas:[{Name:'Test area',Trails:[{Id:'1',Name:'Trail',IsGroomed:true,IsOpen:false}]}]};
+    renderOverview()`);
+  await p.run('loadOperatingSummary()');
+  const summary = p.nodes.operatingSummary;
+  assert.equal(summary.hidden, false);
+  assert.match(summary.innerHTML, /Projected opening Dec 26/);
+  assert.match(summary.innerHTML, /0\/20 trails open/);
+  assert.match(summary.innerHTML, /Latest snow/);
+  assert.match(p.nodes.content.innerHTML, /Archived report · Mar 15, 2026/);
+  assert.doesNotMatch(p.nodes.content.innerHTML, /Today|Freshly|>Now</);
+  record.operatingSummary.sourceLastUpdated = '2026-03-01T12:00:00Z';
+  await p.run('loadOperatingSummary()');
+  assert.equal(summary.hidden, true);
+});

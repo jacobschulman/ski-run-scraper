@@ -78,6 +78,34 @@ function showSkeletonLoading() {
     }
 }
 
+// When only older runs are available, keep current operations separate from the archive.
+async function loadOperatingSummary() {
+    const widget = document.getElementById('operatingSummary');
+    if (!widget || typeof DashboardData === 'undefined') return;
+    widget.hidden = true;
+    if (availableDates[0] === getTodayDate()) return;
+    try {
+        const response = await fetch('../coverage.json', {cache:'no-store'});
+        if (!response.ok) return;
+        const resort = (await response.json()).resorts?.[RESORT_KEY];
+        const summary = DashboardData.operatingSummary(resort?.operatingSummary);
+        if (!summary) return;
+        const snow = resort.capabilities?.snow;
+        const hasSnow = snow?.status === 'accepted' && isRecentReport(snow.lastPublished);
+        widget.innerHTML = `<div class="widget-card"><div class="widget-header">
+            <div class="widget-title-group">
+                <span class="widget-title">${escapeHtml(summary.title)}</span>
+                ${summary.details ? `<span>${escapeHtml(summary.details)}</span>` : ''}
+                <span class="widget-subtitle">${escapeHtml(summary.source)}</span>
+            </div>
+            ${hasSnow ? '<a class="widget-see-all" href="snow.html">Latest snow →</a>' : ''}
+        </div></div>`;
+        widget.hidden = false;
+    } catch {
+        // The dated report can still be read without the optional summary.
+    }
+}
+
 /**
  * Load the index of available dates
  */
@@ -94,11 +122,10 @@ async function loadIndex() {
 
         if (availableDates.length) {
             currentDateIndex = 0;
-            await loadDate(availableDates[currentDateIndex]);
-
-
+            await Promise.all([loadDate(availableDates[currentDateIndex]), loadOperatingSummary()]);
         } else {
-            showError('No data available for this resort.');
+            await loadOperatingSummary();
+            document.getElementById('content').textContent = 'No grooming report available.';
         }
     } catch (error) {
         showError('Failed to load data index: ' + error.message);
@@ -213,6 +240,11 @@ function renderOverview() {
     const { groomedTrails, newlyGroomed, yesterdayGroomed } = getGroomedTrailsData();
 
     let html = '<div class="stagger-fade-in">';
+    if (currentDate && currentDate !== getTodayDate()) {
+        const date = new Date(currentDate + 'T12:00:00Z').toLocaleDateString('en-US',
+            {timeZone:'UTC', month:'short', day:'numeric', year:'numeric'});
+        html += `<h2 class="widget-title">Archived report · ${escapeHtml(date)}</h2>`;
+    }
 
     // 1. Snow Conditions Widget
     html += renderSnowConditionsWidget(groomedTrails.length);
@@ -325,7 +357,7 @@ function renderSnowConditionsWidget(groomedCount) {
             <div class="weather-stats-grid">
                 <div class="weather-stat">
                     <span class="weather-stat-value">${currentTemp}°</span>
-                    <span class="weather-stat-label">Now</span>
+                    <span class="weather-stat-label">${weatherData?.isHistorical || snowStale ? 'Temp' : 'Now'}</span>
                 </div>
                 <div class="weather-stat">
                     <span class="weather-stat-value">${loTemp}°/${hiTemp}°</span>
@@ -500,7 +532,6 @@ function renderLiftStatusWidget() {
 function renderGroomedHighlightsWidget(groomedTrails, newlyGroomed, yesterdayGroomed) {
     // Show newly groomed trails if available, otherwise show first few groomed trails
     const trailsToShow = newlyGroomed.length > 0 ? newlyGroomed.slice(0, 3) : groomedTrails.slice(0, 3);
-    const showingNew = newlyGroomed.length > 0;
 
     let trailsHtml = trailsToShow.map(trail => {
         const difficulty = trail.Difficulty || 'Blue';
@@ -531,7 +562,6 @@ function renderGroomedHighlightsWidget(groomedTrails, newlyGroomed, yesterdayGro
             <div class="widget-header">
                 <div class="widget-title-group">
                     <span class="widget-title">Groomed Highlights</span>
-                    <span class="widget-subtitle">${showingNew ? 'Freshly corduroyed runs' : 'Today\'s groomed runs'}</span>
                 </div>
                 <a href="trails.html?season=${selectedReportSeason()}" class="widget-see-all">See all →</a>
             </div>
