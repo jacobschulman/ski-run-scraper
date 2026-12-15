@@ -21,6 +21,26 @@ const DashboardData = (() => {
     return { available: true, recent: recent(timestamp), timestamp, date: entry.date,
       source: kind === 'snow' ? data.lastUpdated : data.Date };
   }
-  return { dateKey, dates, previousDay, recent, escape, observation };
+  function operatingSummary(summary, now = Date.now()) {
+    if (!summary || !recent(summary.sourceLastUpdated, now)) return null;
+    const outlook = recent(summary.outlook?.sourceLastUpdated, now) ? summary.outlook : summary;
+    const labels = { open: 'Open reported', closed: 'Closed reported',
+      'temporarily-closed': 'Temporarily closed', 'weekends-only': 'Weekends only' };
+    const counts = [];
+    for (const [key, label] of [['Trails', 'trails'], ['Lifts', 'lifts']]) {
+      const open = summary['open' + key], total = summary['total' + key];
+      if (Number.isInteger(open) && Number.isInteger(total) && total > 0 && open >= 0 && open <= total)
+        counts.push(`${open}/${total} ${label} open`);
+    }
+    const planned = dateKey(outlook.openingDate);
+    const upcoming = planned && planned > new Date(now).toISOString().slice(0, 10) &&
+      ['closed', 'temporarily-closed'].includes(outlook.status);
+    const title = upcoming ? 'Projected opening ' + new Date(planned + 'T12:00:00Z')
+      .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      : labels[outlook.status] || counts.shift();
+    if (!title) return null;
+    return { title, details: counts.join(' · '), source: [...new Set([summary.dataSource, outlook.dataSource].filter(Boolean))].join(' · ') };
+  }
+  return { dateKey, dates, previousDay, recent, escape, observation, operatingSummary };
 })();
 if (typeof module !== 'undefined') module.exports = DashboardData;

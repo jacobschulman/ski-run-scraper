@@ -14,15 +14,17 @@ function redactURL(value) {
   for (const key of [...url.searchParams.keys()]) if (/token|key|secret|password/i.test(key)) url.searchParams.set(key, 'REDACTED');
   return url.toString();
 }
-function terrainSummary(data) {
+function terrainSummary(data, areaName) {
   if (!data || !Array.isArray(data.Lifts) || !Array.isArray(data.GroomingAreas)) throw Error('Unexpected terrain schema');
-  const trails = data.GroomingAreas.flatMap(a => a.Trails || []);
+  const areas = areaName ? data.GroomingAreas.filter(a => a.Name === areaName) : data.GroomingAreas;
+  const lifts = areaName ? areas.flatMap(a => a.Lifts || []) : data.Lifts;
+  const trails = areas.flatMap(a => a.Trails || []);
   return {
-    lifts: data.Lifts.length, trails: trails.length,
+    lifts: lifts.length, trails: trails.length,
     openTrails: trails.filter(t => t.IsOpen === true).length,
-    openLifts: data.Lifts.filter(l => /^(open|1)$/i.test(String(l.Status))).length,
-    numericWaits: data.Lifts.filter(l => typeof l.WaitTimeInMinutes === 'number' && Number.isFinite(l.WaitTimeInMinutes)).length,
-    positiveWaits: data.Lifts.filter(l => typeof l.WaitTimeInMinutes === 'number' && l.WaitTimeInMinutes > 0).length,
+    openLifts: lifts.filter(l => /^(open|1)$/i.test(String(l.Status))).length,
+    numericWaits: lifts.filter(l => typeof l.WaitTimeInMinutes === 'number' && Number.isFinite(l.WaitTimeInMinutes)).length,
+    positiveWaits: lifts.filter(l => typeof l.WaitTimeInMinutes === 'number' && l.WaitTimeInMinutes > 0).length,
   };
 }
 function sourceDates(data) {
@@ -109,7 +111,7 @@ async function run() {
           else if (methods[t.mode]) normalized = normalizers[methods[t.mode]](data, r.key);
           else if (t.mode === 'aspensnowmass' && t.kind !== 'SnowReport') normalized = normalizers.normalizeAspenResort({[t.kind === 'LiftStatus' ? 'liftStatus' : 'groomingReport']:data},r.key);
           if (normalized) {
-            result.counts = terrainSummary(normalized);
+            result.counts = terrainSummary(normalized, r.groomingAreaFilter);
             // Only retain actual source dates; several normalizers synthesize Date.
             result.terrainSourceUpdated = t.variable === 'FR.TerrainStatusFeed' ? data.Date : t.mode === 'inspector' ? data.LastUpdate : null;
             result.winterSemanticsQualified = t.variable === 'FR.TerrainStatusFeed' || t.mode === 'inspector';
@@ -150,7 +152,7 @@ async function run() {
           // Allow client-side updates after initial hydration; no claim of operating-hours parity.
           await new Promise(resolve => setTimeout(resolve,5000));
           const data = await page.evaluate(() => window.FR.TerrainStatusFeed);
-          row.counts = terrainSummary(data); row.sourceDates = sourceDates(data);
+          row.counts = terrainSummary(data, resort.groomingAreaFilter); row.sourceDates = sourceDates(data);
           fs.writeFileSync(path.join(output,'raw',`${key}-browser.json`),JSON.stringify(data,null,2));
           const http = results.find(r => r.resort === key && r.kind === 'terrain');
           const sample = http?.rawFile && fs.readFileSync(path.join(output,http.rawFile),'utf8');

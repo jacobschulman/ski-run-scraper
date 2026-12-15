@@ -14,6 +14,7 @@ function isRecentReport(timestamp, hours = 30) {
     return Number.isFinite(age) && age >= -900000 && age <= hours * 3600000;
 }
 function snowSourceTimestamp(snow) {
+    if (snow?.sourceLastUpdated) return snow.sourceLastUpdated;
     const text = snow?.lastUpdated || '';
     const match = /^Updated (.+) at (.+) ([A-Z]{3,4})$/.exec(text);
     const zones = {MST:'-0700',MDT:'-0600',PST:'-0800',PDT:'-0700',EST:'-0500',EDT:'-0400',CST:'-0600',CDT:'-0500'};
@@ -37,6 +38,14 @@ function slugifyTrailName(name) {
         .replace(/\s+/g, '-')      // Replace spaces with hyphens
         .replace(/--+/g, '-')      // Replace multiple hyphens with single
         .trim();
+}
+
+function trailDetailUrl(trail) {
+    // A named trail can have different grooming reports in different sections.
+    const key = terrainData.coverageScope && trail.Id
+        ? 'id=' + encodeURIComponent(trail.Id)
+        : 'name=' + encodeURIComponent(slugifyTrailName(trail.Name));
+    return `trail.html?season=${selectedReportSeason()}&${key}`;
 }
 
 /**
@@ -186,7 +195,7 @@ async function loadLiftData() {
  * Get today's date in YYYY-MM-DD format
  */
 function getTodayDate() {
-    return new Intl.DateTimeFormat('en-CA', {timeZone:reportTimezones[RESORT_KEY] || 'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    return new Intl.DateTimeFormat('en-CA', {timeZone:window.SKI_DATA_CONFIG?.timezones?.[RESORT_KEY] || reportTimezones[RESORT_KEY] || 'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 }
 
 /**
@@ -294,15 +303,11 @@ function renderSnowConditionsWidget(groomedCount) {
         loTemp = '--';
     }
 
-    // Get trail count
-    let totalTrails = 0;
-    terrainData.GroomingAreas.forEach(area => {
-        if (area.Trails) {
-            totalTrails += area.Trails.length;
-        }
-    });
-
-    const openTrails = terrainData.GroomingAreas.flatMap(a=>a.Trails || []).filter(t=>t.IsOpen).length;
+    const trails = terrainData.GroomingAreas.flatMap(area => area.Trails || []);
+    const scoped = !!terrainData.coverageScope;
+    const incomplete = scoped || trails.some(t => typeof t.IsOpen !== 'boolean');
+    const openTrails = trails.filter(t => t.IsOpen === true).length;
+    const openCount = incomplete ? (openTrails || '—') : `${openTrails}/${trails.length}`;
     const lastUpdated = weatherData?.lastUpdated || '';
     const updateTime = lastUpdated ? lastUpdated.replace('Updated ', '') : '';
     const snowStale = !weatherData || (!weatherData.isHistorical && (!isRecentReport(weatherData.timestamp) || !isRecentReport(snowSourceTimestamp(weatherData)) || weatherData.date !== getTodayDate()));
@@ -333,12 +338,12 @@ function renderSnowConditionsWidget(groomedCount) {
             </div>
             <div class="weather-terrain-row">
                 <div class="terrain-stat">
-                    <span class="terrain-stat-value">${openTrails}/${totalTrails}</span>
-                    <span class="terrain-stat-label">Open trails</span>
+                    <span class="terrain-stat-value">${openCount}</span>
+                    <span class="terrain-stat-label">${incomplete ? 'Reported open' : 'Open trails'}</span>
                 </div>
                 <div class="terrain-stat">
-                    <span class="terrain-stat-value">${groomedCount}/${totalTrails}</span>
-                    <span class="terrain-stat-label">Groomed Trails</span>
+                    <span class="terrain-stat-value">${scoped ? groomedCount : `${groomedCount}/${trails.length}`}</span>
+                    <span class="terrain-stat-label">${scoped ? 'Groomed sections' : 'Groomed Trails'}</span>
                 </div>
             </div>
         </div>
@@ -507,13 +512,14 @@ function renderGroomedHighlightsWidget(groomedTrails, newlyGroomed, yesterdayGro
                 <span class="difficulty-dot ${diffClass}"></span>
                 <div class="trail-info">
                     ${hasTrailPages()
-                        ? `<a href="trail.html?season=${selectedReportSeason()}&name=${encodeURIComponent(slugifyTrailName(trail.Name))}" class="trail-name trail-link">${escapeHtml(trail.Name)}</a>`
+                        ? `<a href="${trailDetailUrl(trail)}" class="trail-name trail-link">${escapeHtml(trail.Name)}</a>`
                         : `<span class="trail-name">${escapeHtml(trail.Name)}</span>`
                     }
                     <span class="trail-area">${escapeHtml(trail.areaName)}</span>
                 </div>
                 <div class="trail-badges">
                     <span class="badge badge-groomed">Groomed</span>
+                    ${typeof trail.IsOpen !== 'boolean' ? '<span class="badge">Access unknown</span>' : ''}
                     ${isNew && yesterdayData ? '<span class="badge badge-new">NEW</span>' : ''}
                 </div>
             </li>
@@ -558,14 +564,14 @@ function renderAreaSections(yesterdayGroomed) {
                     <span class="difficulty-indicator difficulty-${difficulty}"></span>
                     <div class="trail-info">
                         ${hasTrailPages()
-                            ? `<a href="trail.html?season=${selectedReportSeason()}&name=${encodeURIComponent(slugifyTrailName(trail.Name))}" class="trail-name trail-link">${escapeHtml(trail.Name)}</a>`
+                            ? `<a href="${trailDetailUrl(trail)}" class="trail-name trail-link">${escapeHtml(trail.Name)}</a>`
                             : `<span class="trail-name">${escapeHtml(trail.Name)}</span>`
                         }
                     </div>
                     <div class="trail-status">
                         <span class="groomed-badge">Groomed</span>
                         ${isNew && yesterdayData ? '<span class="new-badge">NEW</span>' : ''}
-                        ${!trail.IsOpen ? '<span class="closed-badge">Closed</span>' : ''}
+                        ${trail.IsOpen === false ? '<span class="closed-badge">Closed</span>' : trail.IsOpen === true ? '' : '<span class="badge">Access unknown</span>'}
                     </div>
                 </li>
             `;
