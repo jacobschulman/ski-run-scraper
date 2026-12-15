@@ -37,7 +37,9 @@ test('Telluride snow page requests its own report, distinguishes zero from missi
   const calls = [];
   const element = () => ({appendChild(child) { this.child = child; }});
   const context = {
-    window: { location: { pathname: '/ski-run-scraper/data/telluride/snow.html' } },
+    Date: class extends Date { constructor(...args) { super(...(args.length ? args : ['2026-12-15T05:17:00Z'])); } },
+    window: { location: { pathname: '/ski-run-scraper/data/telluride/snow.html' },
+      SKI_DATA_CONFIG: {timezones: {telluride: 'America/Denver'}} },
     document: {getElementById: id => nodes[id] ??= element(), createElement: element},
     fetch: async url => {
       calls.push(url);
@@ -52,4 +54,12 @@ test('Telluride snow page requests its own report, distinguishes zero from missi
   assert.match(nodes.content.innerHTML, />0"<\/div>/);
   assert.doesNotMatch(nodes.content.innerHTML, /undefined|null|5-Day Forecast/);
   assert.match(nodes.content.child.textContent, /Resort/);
+  assert.match(nodes.content.innerHTML, />Snow report</);
+  context.renderSnowData({date:'2026-03-04', snowfall: {}, forecast:{locations:[{today:{high_f:30, low_f:20}}]}});
+  assert.match(nodes.content.innerHTML, /Archived report · Mar 4, 2026/);
+  assert.match(nodes.content.innerHTML, /High 30°F/);
+  assert.doesNotMatch(nodes.content.innerHTML, /Today's Conditions|temp-now/);
+  await context.loadData('2026-01-01');
+  assert.match(nodes.content.innerHTML, /No data available/);
+  assert.equal(vm.runInContext('snowData', context), null);
 });
