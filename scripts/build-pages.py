@@ -14,6 +14,35 @@ DATA_BASE = 'https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/mai
 MAX_BYTES = 50_000_000  # Leave headroom below Pages' 1 GB published-site limit.
 
 
+def resort_pages(output, resorts):
+    # Use one routed template for each standard report. The checked-in copies
+    # predate several resorts and are not the source of truth for Pages.
+    keys = {r['key'] for r in resorts}
+    added = 0
+    for key in sorted(keys):
+        if not re.fullmatch(r'[a-z0-9-]+', key):
+            raise ValueError(f'Invalid resort key: {key}')
+        for page in ('grooming.html', 'snow.html'):
+            target = output / 'data' / key / page
+            target.parent.mkdir(parents=True, exist_ok=True)
+            added += not target.exists()
+            shutil.copyfile(output / 'data' / '_templates' / page, target)
+    # Keep old index bookmarks working, including any selected date.
+    legacy = {'hiddenvalleypa': 'hiddenvalley', 'madriver': 'madrivermountain',
+              'wilmotmountain': 'wilmot'}
+    for old, key in legacy.items():
+        if key not in keys or old in keys:
+            continue
+        target = output / 'data' / old / 'grooming.html'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        url = f'../{key}/grooming.html'
+        target.write_text(f'<!doctype html><meta charset="utf-8"><title>Grooming report</title>'
+                          f'<a href="{url}">Grooming report</a>'
+                          f'<script>location.replace("{url}" + location.search + location.hash)</script>')
+        added += 1
+    return added
+
+
 def build(source, output, revision, max_bytes=MAX_BYTES):
     source, output = Path(source).resolve(), Path(output).resolve()
     if not re.fullmatch(r'[0-9a-f]{40}', revision):
@@ -59,8 +88,10 @@ def build(source, output, revision, max_bytes=MAX_BYTES):
             else:
                 shutil.copyfile(path, target)
             published += 1
+    resorts = json.loads((output / 'config.json').read_text()).get('resorts', [])
+    published += resort_pages(output, resorts)
     routing = Path(__file__).with_name('pages-data-routing.js').read_text()
-    config = {'dataBase': DATA_BASE}
+    config = {'dataBase': DATA_BASE, 'timezones': {r['key']: r['timezone'] for r in resorts}}
     (output / 'data/repository-data.js').write_text('window.SKI_DATA_CONFIG = ' + json.dumps(config) + ';\n' + routing)
     # Old data bookmarks open the original record in the repository. API consumers
     # use dataBase directly: Pages cannot issue server-side redirects.
@@ -70,7 +101,7 @@ def build(source, output, revision, max_bytes=MAX_BYTES):
         '<script>const target=SkiData.url(location.href);if(target!==location.href)location.replace(target);</script></body></html>')
     (output / '.nojekyll').touch()
     size = sum(p.stat().st_size for p in output.rglob('*') if p.is_file())
-    manifest = {**config, 'commit': revision, 'builtAt': dt.datetime.now(dt.timezone.utc).isoformat(),
+    manifest = {'dataBase': DATA_BASE, 'commit': revision, 'builtAt': dt.datetime.now(dt.timezone.utc).isoformat(),
                 'publishedFiles': published, 'excludedDataFiles': excluded, 'contentBytes': size}
     (output / 'deployment.json').write_text(json.dumps(manifest, indent=2) + '\n')
     if size + (output / 'deployment.json').stat().st_size > max_bytes:

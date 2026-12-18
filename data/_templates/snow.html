@@ -91,7 +91,7 @@
             letter-spacing: 0.5px;
         }
 
-        /* Today's Conditions */
+        /* Snow report */
         .conditions-card {
             padding: 0 16px 16px;
         }
@@ -100,17 +100,6 @@
             align-items: center;
             gap: 16px;
             margin-bottom: 16px;
-        }
-        .temp-now {
-            font-size: 64px;
-            font-weight: 200;
-            color: #1c1c1e;
-            line-height: 1;
-        }
-        .temp-unit {
-            font-size: 32px;
-            font-weight: 300;
-            vertical-align: top;
         }
         .conditions-details {
             flex: 1;
@@ -485,6 +474,11 @@
             return '<svg viewBox="0 0 36 36" width="36" height="36"><circle cx="18" cy="18" r="17" fill="#f5f5f5"/><circle cx="18" cy="18" r="6" fill="#9e9e9e"/></svg>';
         }
 
+        function resortToday() {
+            const timeZone = window.SKI_DATA_CONFIG?.timezones?.[RESORT_KEY] || 'UTC';
+            return new Intl.DateTimeFormat('en-CA', {timeZone, year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+        }
+
         function formatDate(dateStr) {
             const date = new Date(dateStr + 'T12:00:00');
             return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -515,7 +509,14 @@
             const content = document.getElementById('content');
             const snowfall = data.snowfall || {};
             const baseDepth = data.baseDepth || {};
-            const conditions = data.conditions || 'Unknown';
+            const conditions = data.conditions;
+            const archived = data.date !== resortToday();
+            const reportDate = new Date(data.date + 'T12:00:00Z').toLocaleDateString('en-US',
+                {timeZone:'UTC', month:'short', day:'numeric', year:'numeric'});
+            const mid = data.depthsCm?.middle;
+            const useMiddle = baseDepth.cm == null && baseDepth.inches == null && Number.isFinite(mid);
+            const depth = useMiddle ? (useMetric ? mid : Math.round(mid / 2.54 * 10) / 10)
+                : (useMetric ? baseDepth.cm : baseDepth.inches);
 
             // Get first location's forecast for today and upcoming days
             const location = data.forecast?.locations?.[0];
@@ -527,26 +528,29 @@
             const tempUnit = useMetric ? '°C' : '°F';
             const snowUnit = useMetric ? 'cm' : '"';
 
+            const amount = (value, small = false) => {
+                if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+                const unit = small ? `<span class="snowfall-unit">${snowUnit}</span>` : snowUnit;
+                return `${Number(value)}${unit}`;
+            };
             let html = `
-                <!-- Today's Conditions -->
                 <div class="section">
-                    <div class="section-header">Today's Conditions</div>
+                    <div class="section-header">${archived ? 'Archived report · ' + reportDate : 'Snow report'}</div>
                     <div class="conditions-card">
-                        <div class="conditions-main">
-                            <div class="temp-now">${temp ?? '--'}<span class="temp-unit">${tempUnit}</span></div>
+                        ${today.description || conditions || temp != null || tempLo != null ? `<div class="conditions-main">
                             <div class="conditions-details">
-                                <div class="conditions-desc">${today.description || conditions}</div>
-                                <div class="conditions-hilo">H: ${temp ?? '--'}${tempUnit}  L: ${tempLo ?? '--'}${tempUnit}</div>
+                                <div class="conditions-desc">${today.description || conditions || ''}</div>
+                                ${temp != null || tempLo != null ? `<div class="conditions-hilo">High ${temp ?? '—'}${tempUnit} · Low ${tempLo ?? '—'}${tempUnit}</div>` : ''}
                             </div>
-                        </div>
+                        </div>` : ''}
                         <div class="conditions-stats">
                             <div class="stat-item">
-                                <div class="stat-value">${useMetric ? snowfall['24hour_cm'] : snowfall['24hour_inches']}${snowUnit}</div>
+                                <div class="stat-value">${amount(useMetric ? snowfall['24hour_cm'] : snowfall['24hour_inches'])}</div>
                                 <div class="stat-label">24hr Snow</div>
                             </div>
                             <div class="stat-item">
-                                <div class="stat-value">${useMetric ? baseDepth.cm : baseDepth.inches}${snowUnit}</div>
-                                <div class="stat-label">Base Depth</div>
+                                <div class="stat-value">${amount(depth)}</div>
+                                <div class="stat-label">${useMiddle ? 'Mid-mountain depth' : 'Base Depth'}</div>
                             </div>
                             <div class="stat-item">
                                 <div class="stat-value">${today.wind || '--'}</div>
@@ -558,34 +562,36 @@
 
                 <!-- Recent Snowfall -->
                 <div class="section">
-                    <div class="section-header">Recent Snowfall</div>
+                    <div class="section-header">Snowfall</div>
                     <div class="snowfall-grid">
                         <div class="snowfall-item">
-                            <div class="snowfall-value${snowfall.overnight_inches > 0 ? ' highlight' : ''}">${useMetric ? snowfall.overnight_cm : snowfall.overnight_inches}<span class="snowfall-unit">${snowUnit}</span></div>
+                            <div class="snowfall-value${snowfall.overnight_inches > 0 ? ' highlight' : ''}">${amount(useMetric ? snowfall.overnight_cm : snowfall.overnight_inches, true)}</div>
                             <div class="snowfall-label">Overnight</div>
                         </div>
                         <div class="snowfall-item">
-                            <div class="snowfall-value${snowfall['24hour_inches'] > 0 ? ' highlight' : ''}">${useMetric ? snowfall['24hour_cm'] : snowfall['24hour_inches']}<span class="snowfall-unit">${snowUnit}</span></div>
+                            <div class="snowfall-value${snowfall['24hour_inches'] > 0 ? ' highlight' : ''}">${amount(useMetric ? snowfall['24hour_cm'] : snowfall['24hour_inches'], true)}</div>
                             <div class="snowfall-label">24 Hours</div>
                         </div>
                         <div class="snowfall-item">
-                            <div class="snowfall-value${snowfall['48hour_inches'] > 0 ? ' highlight' : ''}">${useMetric ? snowfall['48hour_cm'] : snowfall['48hour_inches']}<span class="snowfall-unit">${snowUnit}</span></div>
+                            <div class="snowfall-value${snowfall['48hour_inches'] > 0 ? ' highlight' : ''}">${amount(useMetric ? snowfall['48hour_cm'] : snowfall['48hour_inches'], true)}</div>
                             <div class="snowfall-label">48 Hours</div>
                         </div>
                         <div class="snowfall-item">
-                            <div class="snowfall-value">${useMetric ? snowfall['7day_cm'] : snowfall['7day_inches']}<span class="snowfall-unit">${snowUnit}</span></div>
+                            <div class="snowfall-value">${amount(useMetric ? snowfall['7day_cm'] : snowfall['7day_inches'], true)}</div>
                             <div class="snowfall-label">7 Days</div>
                         </div>
                         <div class="snowfall-item">
-                            <div class="snowfall-value">${useMetric ? snowfall.season_total_cm : snowfall.season_total_inches}<span class="snowfall-unit">${snowUnit}</span></div>
+                            <div class="snowfall-value">${amount(useMetric ? snowfall.season_total_cm : snowfall.season_total_inches, true)}</div>
                             <div class="snowfall-label">Season</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 5-Day Forecast -->
+            `;
+
+            if (forecastDays.length) html += `
                 <div class="section">
-                    <div class="section-header">5-Day Forecast</div>
+                    <div class="section-header">${archived ? 'Archived forecast' : '5-Day Forecast'}</div>
                     <div class="forecast-list">
             `;
 
@@ -620,30 +626,30 @@
                 `;
             });
 
-            html += `
-                    </div>
-                </div>
-            `;
-
-            if (data.lastUpdated) {
-                html += `<div class="last-updated">${data.lastUpdated}</div>`;
-            }
+            if (forecastDays.length) html += '</div></div>';
 
             content.innerHTML = html;
+            if (data.lastUpdated) {
+                const updated = document.createElement('div');
+                updated.className = 'last-updated';
+                updated.textContent = [data.dataSource, data.lastUpdated].filter(Boolean).join(' · ');
+                content.appendChild(updated);
+            }
         }
 
         async function loadData(dateStr) {
+            currentDate = dateStr;
+            document.getElementById('dateDisplay').textContent = formatDate(dateStr);
             try {
                 const url = `../${RESORT_KEY}/snow/${dateStr}.json`;
                 const response = await fetch(url);
                 if (!response.ok) throw new Error('Data not found');
 
                 const data = await response.json();
+                if (data.date !== dateStr) throw new Error('Report date mismatch');
                 renderSnowData(data);
-
-                document.getElementById('dateDisplay').textContent = formatDate(dateStr);
-                currentDate = dateStr;
             } catch (error) {
+                snowData = null;
                 document.getElementById('content').innerHTML =
                     `<div class="error">No data available for ${formatDate(dateStr)}</div>`;
             }
@@ -712,11 +718,11 @@
             .then(r => r.json())
             .then(data => {
                 currentDate = data.date;
-                loadData(currentDate);
+                renderSnowData(data);
+                document.getElementById('dateDisplay').textContent = formatDate(currentDate);
             })
             .catch(() => {
-                const today = new Date().toISOString().split('T')[0];
-                loadData(today);
+                loadData(resortToday());
             });
     </script>
 

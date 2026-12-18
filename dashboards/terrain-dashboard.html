@@ -278,8 +278,8 @@
               id,
               name: trail.Name,
               difficulty: trail.Difficulty || 'Unknown',
-              isOpen: !!trail.IsOpen,
-              isGroomed: !!trail.IsGroomed,
+              isOpen: typeof trail.IsOpen === 'boolean' ? trail.IsOpen : null,
+              isGroomed: typeof trail.IsGroomed === 'boolean' ? trail.IsGroomed : null,
               area: area.Name || 'Unknown',
               type: trail.TrailType || '',
               length: trail.TrailLength || ''
@@ -290,18 +290,26 @@
       return Array.from(map.values());
     }
 
-    function summarize(trails, prevTrails) {
+    function accessBadge(open) {
+      if (open === null) return '<span class="badge">Access unknown</span>';
+      return `<span class="badge ${open ? 'good' : 'warn'}">${open ? 'Open' : 'Closed'}</span>`;
+    }
+
+    function summarize(trails, prevTrails, scoped = false) {
       const groomedIds = new Set(trails.filter(t => t.isGroomed).map(t => t.id));
       const prevGroomedIds = new Set(prevTrails.filter(t => t.isGroomed).map(t => t.id));
       const prevOpenIds = new Set(prevTrails.filter(t => t.isOpen).map(t => t.id));
+      const previous = new Map(prevTrails.map(t => [t.id, t]));
 
       const stats = {
+        scoped,
+        unknown: trails.filter(t => t.isOpen === null).length,
         total: trails.length,
         open: trails.filter(t => t.isOpen).length,
         groomed: groomedIds.size,
         openGroomed: trails.filter(t => t.isOpen && t.isGroomed).length,
-        newGroomed: trails.filter(t => t.isGroomed && !prevGroomedIds.has(t.id)),
-        reopened: trails.filter(t => t.isOpen && !prevOpenIds.has(t.id)),
+        newGroomed: trails.filter(t => t.isGroomed && previous.get(t.id)?.isGroomed === false),
+        reopened: trails.filter(t => t.isOpen && previous.get(t.id)?.isOpen === false),
         areas: {},
         difficulties: {}
       };
@@ -309,6 +317,7 @@
       trails.forEach(trail => {
         const area = stats.areas[trail.area] || (stats.areas[trail.area] = { total: 0, groomed: 0, open: 0 });
         area.total += 1;
+        if (trail.isOpen === null) area.accessUnknown = true;
         if (trail.isGroomed) area.groomed += 1;
         if (trail.isOpen) area.open += 1;
 
@@ -320,7 +329,7 @@
       });
 
       stats.groomedDelta = prevTrails.length ? stats.groomed - prevGroomedIds.size : null;
-      stats.openDelta = prevTrails.length ? stats.open - prevOpenIds.size : null;
+      stats.openDelta = !scoped && !stats.unknown && prevTrails.length && prevTrails.every(t => t.isOpen !== null) ? stats.open - prevOpenIds.size : null;
       return stats;
     }
 
@@ -373,16 +382,16 @@
           deltaClass: ''
         },
         {
-          label: 'Open',
-          value: stats.open,
-          sub: stats.openDelta === null ? '' :
+          label: stats.scoped || stats.unknown ? 'Reported open' : 'Open',
+          value: stats.unknown && !stats.open ? '—' : stats.open,
+          sub: stats.unknown ? `${stats.unknown} unknown` : stats.openDelta === null ? '' :
             (stats.openDelta > 0 ? `+${stats.openDelta} vs prior day` : `${stats.openDelta} vs prior day`),
           deltaClass: stats.openDelta < 0 ? 'negative' : ''
         },
         {
-          label: 'Total Trails',
+          label: stats.scoped ? 'Reported sections' : 'Total Trails',
           value: stats.total,
-          sub: `${stats.openGroomed} open & groomed`,
+          sub: stats.scoped ? 'Grooming report only' : stats.unknown ? '' : `${stats.openGroomed} open & groomed`,
           deltaClass: ''
         }
       ];
@@ -470,7 +479,7 @@
             <div class="area-name">${name}</div>
             <div class="row-meta">
               <span>${data.groomed} groomed</span>
-              <span>${data.open} open</span>
+              <span>${data.accessUnknown ? (data.open ? data.open + ' reported open' : 'Access unknown') : data.open + ' open'}</span>
               <span>${data.total} total</span>
             </div>
           </div>
@@ -500,7 +509,7 @@
             <div class="trail-name">${trail.name}</div>
             <div class="row-meta">
               <span>${trail.area}</span>
-              <span class="badge ${trail.isOpen ? 'good' : 'warn'}">${trail.isOpen ? 'Open' : 'Closed'}</span>
+              ${accessBadge(trail.isOpen)}
             </div>
           </div>
           <div>${diff}</div>
@@ -527,7 +536,7 @@
             <div class="row-meta">
               <span>${trail.area}</span>
               <span>${trail.type || 'Skiing'}</span>
-              <span class="badge ${trail.isOpen ? 'good' : 'warn'}">${trail.isOpen ? 'Open' : 'Closed'}</span>
+              ${accessBadge(trail.isOpen)}
             </div>
           </div>
           <div>${diff}</div>
@@ -644,7 +653,7 @@
         const prevTrails = prevData ? flattenTrails(prevData) : [];
         state.currentTrails = groomedOnly;
 
-        const stats = summarize(allTrails, prevTrails);
+        const stats = summarize(allTrails, prevTrails, !!latestData.coverageScope);
         renderMeta(latestData, resortInfo, latest);
         renderStats(stats);
 

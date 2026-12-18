@@ -48,7 +48,7 @@ jobs:
       - name: Test publication and repository data routing
         run: |
           python3 -m unittest discover -s tests -p 'test_pages_*.py'
-          node --test tests/pages-data.test.js
+          node --test tests/pages-*.test.js tests/dashboard-data.test.js tests/audit-scrapers.test.js tests/resort-page-current-data.test.js
       - name: Build interface; data stays in the repository
         run: python3 scripts/build-pages.py --revision "$(git rev-parse HEAD)"
       - name: Record deployment size

@@ -23,7 +23,8 @@
     const age=report.snapshot?.sourceUpdated?(Date.now()-Date.parse(report.snapshot.sourceUpdated))/3600000:Infinity;
     const stale=!archive&&(!Number.isFinite(age)||age>30||age<-.25);
     const snapshot=report.snapshot;
-    $('heading').textContent=`${report.resortName} ${kind==='trails'?'Trails':'Lifts'}`;
+    const sections=kind==='trails' && !!snapshot?.coverageScope;
+    $('heading').textContent=`${report.resortName} ${sections?'Grooming sections':kind==='trails'?'Trails':'Lifts'}`;
     document.title=$('heading').textContent+` · ${report.season.label}`;
     $('status').textContent=`${report.season.label}${archive?' archive':''} · ${snapshot?'Snapshot: '+timestamp(snapshot.sourceUpdated):'No observations collected for this season.'}${stale&&snapshot?' · Stale snapshot':''}${kind==='lifts'?' · Live lift waits are not being collected.':''}`;
     const rows=report[kind]||[];
@@ -47,8 +48,10 @@
       const filtered=rows.filter(r=>filter==='all'||filter==='open'&&r.isOpen===true||filter==='groomed'&&r.isGroomed===true);
       const groups=new Map();for(const e of filtered){const area=e.area||'Mountain';if(!groups.has(area))groups.set(area,[]);groups.get(area).push(e);}
       const open=rows.filter(e=>e.isOpen===true).length;
+      const incomplete=kind==='trails' && (sections || rows.some(e=>typeof e.isOpen!=='boolean'));
+      const openDisplay=incomplete ? (open || '—') : `${open}/${rows.length}`;
       const groomed=rows.filter(e=>e.isGroomed===true).length;
-      const summary=snapshot?`<div class="stats"><div><strong>${open}/${rows.length}</strong><span class="muted">Reported open</span></div>${kind==='trails'?`<div><strong>${groomed}</strong><span class="muted">Reported groomed</span></div>`:''}<div><strong>${report.observedDays}</strong><span class="muted">Observed days this season</span></div></div>`:'';
+      const summary=snapshot?`<div class="stats"><div><strong>${openDisplay}</strong><span class="muted">Reported open</span></div>${kind==='trails'?`<div><strong>${groomed}</strong><span class="muted">Reported groomed</span></div>`:''}<div><strong>${report.observedDays}</strong><span class="muted">Observed days this season</span></div></div>`:'';
       $('content').innerHTML=(summary?`<section class="card">${summary}</section>`:'')+(!filtered.length?`<section class="card">${rows.length?'No matching '+kind+' in this snapshot.':'No '+kind+' observations collected for '+escape(report.season.label)+'.'}</section>`:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([area,entities])=>`<section class="card"><h2>${escape(area)}</h2>${entities.sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<a class="row" href="${link(e)}"><span><span class="name">${escape(e.name)}</span>${kind==='trails'?`<span class="muted">${escape(e.difficulty)}</span>`:''}</span><span class="badge ${e.isOpen===true?'open':''}">${escape(status(e))}${e.isGroomed===true?' · Groomed':''}</span></a>`).join('')}</section>`).join(''))+`<p class="muted">Counts use recorded observations within ${escape(report.season.label)} only.</p><a href="seasons/${escape(selected)}/index.json">Season data index</a>${archive&&report.legacyIndexes?.[kind]?`<p><a href="seasons/${escape(selected)}/${escape(report.legacyIndexes[kind])}">Legacy unpartitioned ${kind} data</a></p>`:''}${report.errors.length?`<p class="notice muted">${report.errors.length} source files could not be read; see season report diagnostics.</p>`:''}`;
     }
     render();
