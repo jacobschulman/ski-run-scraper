@@ -1,0 +1,19 @@
+[Unit]
+Description=Collect and publish ski conditions for all configured resorts
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=scraper
+Group=scraper
+WorkingDirectory=/home/scraper/ski-coverage
+ExecStart=/bin/bash /home/scraper/ski-coverage/hetzner/coverage-run.sh
+TimeoutStartSec=12min
+UMask=0027
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/scraper/ski-coverage /home/scraper/ski-coverage-data

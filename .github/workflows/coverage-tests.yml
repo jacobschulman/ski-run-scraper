@@ -1,0 +1,38 @@
+name: All-resort collector tests
+on:
+  push:
+    branches: [codex/restore-full-coverage]
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'hetzner/coverage*'
+      - 'hetzner/ski-coverage*'
+      - 'package*.json'
+      - 'generate-aggregates.js'
+      - '.github/workflows/coverage-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/*
+            /data/*.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - run: npm run test:recovery
+      - run: bash -n hetzner/coverage-run.sh

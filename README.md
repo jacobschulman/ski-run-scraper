@@ -2,6 +2,58 @@
 
 Automated daily scraper for ski resort grooming, snow, and lift status/waits (Vail + Inspector/Ikon providers). Runs via GitHub Actions and publishes historical data through a simple JSON API.
 
+## Current collector (December 2026)
+
+The all-resort collector checks all 70 configured resorts every 15 minutes from
+Hetzner using `ski-coverage.timer`. It replaces the six-resort pilot as the primary
+publisher. Snow, terrain and lift status fail independently; rejected observations
+preserve the last accepted files and never become invented zero/closed reports.
+
+- Per-resort health and reasons: `data/coverage.json`.
+- Diagnostic candidates are gzip-compressed and retained for seven days;
+  published historical records are retained.
+- Current terrain, snow and lift aggregates: `data/latest.json`,
+  `data/latest-snow.json`, `data/latest-lifts.json`.
+- Leaderboards: `data/aggregates/latest.json`, rebuilt only from capabilities
+  accepted in the current collection. Missing snow measurements remain null.
+- Lift observations are periodic snapshots, not continuous live waits. Only
+  numeric waits supplied by the source are saved; Scheduled is not treated as Open.
+- Some official terrain APIs do not supply an update time. Those observations
+  explicitly have `sourceLastUpdated: null` and `freshnessBasis: collection-only`.
+- Canadian local timestamps account for the November 2026 permanent daylight-time
+  changes even on older Node/ICU installations.
+
+All 70 resorts are monitored; this does not mean all 70 have current upstream
+reports. Empty, stale, future-dated and inaccessible feeds remain visible in
+coverage health. Australian resorts are labeled off-season in December. The
+source adapters automatically resume publication when valid reports return.
+The Australian adapters use the replacement public report pages. Hotham currently
+provides parseable lift status but not explicit individual trail status.
+
+```bash
+npm run scrape:coverage                  # read-only candidates in .cache/coverage
+SCRAPER_RESORTS=vail,alta npm run scrape:coverage
+npm run test:recovery
+ssh hetzner 'sudo systemctl status ski-coverage.timer ski-coverage.service'
+ssh hetzner 'sudo journalctl -u ski-coverage.service -n 60 --no-pager'
+```
+
+The release lives at `/home/scraper/ski-coverage`; its separate publication checkout
+is `/home/scraper/ski-coverage-data`. The legacy checkout and unpublished historical
+data remain untouched. `hetzner/coverage-run.sh` preserves interrupted changes in
+stashes and failed-push commits in recovery branches, refreshes from main, validates
+an explicit output manifest, and pushes without force. A concurrent main update
+causes a safe failure followed by a fresh collection on the next timer tick.
+
+Deployment uses a reviewed release of this branch, installed separately from the
+legacy PM2 deploy script; `RELEASE_COMMIT` records the installed source revision. Install the two `hetzner/ski-coverage.*` systemd units and
+enable the timer after testing the server's source access and a successful publish.
+Rollback: stop `ski-coverage.timer` and `ski-coverage.service`, then re-enable the
+six-resort GitHub workflow. Do not run the old broad PM2 writers alongside it.
+
+The recovery/pilot sections below describe the earlier rollout and its historical
+safeguards; they are not instructions to disable the current all-resort timer.
+
 ## 🔗 Live Data API
 
 **API Documentation:** https://jacobschulman.github.io/ski-run-scraper/data/index.html

@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh all-resort ski conditions every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:02,17,32,47:00
+Persistent=true
+AccuracySec=10s
+Unit=ski-coverage.service
+
+[Install]
+WantedBy=timers.target
