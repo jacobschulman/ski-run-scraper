@@ -9,9 +9,36 @@ import re
 import shutil
 
 ROOTS = ('index.html', 'main.css', 'config.json', 'dashboards', 'data', 'resources', 'lib')
-REQUIRED = ('index.html', 'config.json', 'dashboards/resort-overview.html', 'data/resort.js', 'data/manifest.json')
+REQUIRED = ('index.html', 'config.json', 'dashboards/resort-overview.html', 'data/resort.js', 'data/manifest.json', 'data/index.json')
 DATA_BASE = 'https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/'
 MAX_BYTES = 50_000_000  # Leave headroom below Pages' 1 GB published-site limit.
+
+
+def publish_resort_directory(source, output):
+    # Groomd requests this URL before Firebase Remote Config activates. Native
+    # clients cannot follow the browser-only redirect in the Pages 404 handler.
+    directory = json.loads((source / 'data/index.json').read_text())
+    if not directory.get('resorts'):
+        raise ValueError('Missing resort directory entries')
+    # Legacy availability flags can lag the collection by a season. Use positive
+    # coverage only; a single failed collection must not remove a resort.
+    coverage_path = source / 'data/coverage.json'
+    if coverage_path.is_file():
+        reports = json.loads(coverage_path.read_text()).get('resorts', {})
+        for key, resort in directory['resorts'].items():
+            flags = resort.get('dataCapabilities')
+            if not flags:
+                continue
+            report = reports.get(key, {})
+            if report.get('status') == 'off-season':
+                continue
+            feeds = report.get('capabilities', {})
+            for feed, flag in [('terrain', 'terrainAvailable'), ('lifts', 'liftStatusAvailable'),
+                               ('snow', 'snowReportAvailable')]:
+                if feeds.get(feed, {}).get('status') == 'accepted':
+                    flags[flag] = True
+    (output / 'data').mkdir(exist_ok=True)
+    (output / 'data/index.json').write_text(json.dumps(directory, separators=(',', ':')) + '\n')
 
 
 def build(source, output, revision, max_bytes=MAX_BYTES):
@@ -39,6 +66,10 @@ def build(source, output, revision, max_bytes=MAX_BYTES):
                 continue
             relative = path.relative_to(source).as_posix()
             if any(part.startswith('.') for part in path.relative_to(source).parts):
+                continue
+            if relative == 'data/index.json':
+                publish_resort_directory(source, output)
+                published += 1
                 continue
             if relative.startswith('data/') and path.suffix in ('.json', '.ndjson') and relative != 'data/manifest.json':
                 excluded += 1

@@ -20,6 +20,27 @@ class PagesBuild(unittest.TestCase):
         for name in pages.REQUIRED:
             self.write(name, '<!doctype html><html><head></head><body></body></html>' if name.endswith('.html') else '{}\n')
 
+        self.write('data/index.json', '{"resorts":{"vail":{"name":"Vail"}}}')
+
+    def test_native_directory_is_published_without_modifying_source(self):
+        original = {'resorts': {'vail': {'name': 'Vail', 'files': ['2026-12-25.json'],
+                    'dataCapabilities': {'liftStatusAvailable': False, 'snowReportAvailable': True}}}}
+        path = self.write('data/index.json', json.dumps(original))
+        self.write('data/coverage.json', json.dumps({'resorts': {'vail': {'capabilities': {
+            'lifts': {'status': 'accepted'}, 'snow': {'status': 'unavailable'}}}}}))
+        self.build()
+        resort = json.loads((self.output / 'data/index.json').read_text())['resorts']['vail']
+        self.assertTrue(resort['dataCapabilities']['liftStatusAvailable'])
+        self.assertTrue(resort['dataCapabilities']['snowReportAvailable'])
+        self.assertEqual(resort['files'], ['2026-12-25.json'])
+        self.assertEqual(json.loads(path.read_text()), original)
+        self.assertFalse((self.output / 'data/coverage.json').exists())
+
+    def test_empty_directory_fails_before_upload(self):
+        self.write('data/index.json', '{"resorts":{}}')
+        with self.assertRaisesRegex(ValueError, 'directory entries'):
+            self.build()
+
     def write(self, name, data):
         path = self.source / name
         path.parent.mkdir(parents=True, exist_ok=True)
