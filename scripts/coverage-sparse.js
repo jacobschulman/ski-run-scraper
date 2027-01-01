@@ -17,6 +17,7 @@ const patterns = [
   "/data/*/terrain/latest.json",
   "/data/*/snow/latest.json",
   "/data/*/lifts/index.json",
+  "/data/*/trails/index.json",
   "/data/*/seasons/",
 ];
 // Only current-season terrain bodies are needed; tracked filenames preserve all archive indexes.

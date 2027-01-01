@@ -15,6 +15,34 @@ const slug = (s) =>
     .replace(/\s+/g, "-")
     .replace(/--+/g, "-")
     .trim();
+// Installed Groomd versions read this index separately from the terrain report.
+// Never turn a missing or partial observation into a closed/ungroomed trail.
+function currentTrailIndex(report, terrain, date) {
+  if (!report?.snapshot || report.snapshot.date !== date || terrain.coverageScope ||
+      report.snapshot.collectedAt !== terrain.scrapedAt) return null;
+  const current = report.trails.filter((t) => t.date === date);
+  if (!current.length || current.some((t) =>
+    typeof t.isGroomed !== "boolean" || typeof t.isOpen !== "boolean"
+  )) return null;
+  return {
+    resort: report.resort,
+    resortName: report.resortName,
+    lastUpdated: terrain.sourceLastUpdated || terrain.Date || terrain.scrapedAt,
+    trailCount: current.length,
+    trails: current.map((t) => ({
+      name: t.name,
+      slug: t.slug,
+      area: t.area,
+      difficulty: t.difficulty,
+      isGroomedToday: t.isGroomed,
+      isOpen: t.isOpen,
+      groomingPercentage: Math.round(100 * t.groomedDays / t.observedDays),
+      currentStreak: t.currentStreak,
+      longestStreak: t.longestStreak,
+    })),
+  };
+}
+
 function publicationPlan(candidate, root, trackedFiles = [], now = new Date()) {
   if (
     !Number.isFinite(Date.parse(candidate.collectedAt)) ||
@@ -232,6 +260,11 @@ function publicationPlan(candidate, root, trackedFiles = [], now = new Date()) {
         trackedFiles,
       }))
         writes.set(file, value);
+    if (r.terrain && trackedFiles.includes(`${key}/trails/index.json`)) {
+      const report = writes.get(`${key}/seasons/${seasonFor(date, resort).id}/report.json`);
+      const current = currentTrailIndex(report, r.terrain, date);
+      if (current) writes.set(`${key}/trails/index.json`, current);
+    }
     for (const kind of ["terrain", "snow", "lifts"]) {
       const entry =
         kind === "terrain"
@@ -304,6 +337,7 @@ function allowed(file, now = new Date()) {
         rest.length === 1 &&
         ["index.json", "report.json"].includes(rest[0]))
     );
+  if (kind === "trails") return name === "index.json" && !rest.length;
   if (rest.length || !["terrain", "snow", "lifts"].includes(kind)) return false;
   if (name === "index.json" || name === "latest.json") return true;
   const m = /^(\d{4}-\d{2}-\d{2})\.(json|ndjson)$/.exec(name);
