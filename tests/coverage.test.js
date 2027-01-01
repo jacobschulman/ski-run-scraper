@@ -135,3 +135,40 @@ test("summary-only publication leaves snow, terrain and lift history unchanged",
     fs.rmSync(dir, {recursive:true, force:true});
   }
 });
+
+test("Groomd index uses the current mountain report and excludes retired trails", async () => {
+  const dir = root();
+  try {
+    const record = await collectResort(resort, request, now);
+    const current = {Id: 1, Name: "Pine", Difficulty: "Blue", IsOpen: true, IsGroomed: true};
+    const terrain = {...record.terrain, GroomingAreas: [{Name: "East", Trails: [current], Lifts: []}]};
+    fs.mkdirSync(path.join(dir, "vail/terrain"), {recursive: true});
+    const old = "vail/terrain/2026-12-07.json";
+    fs.writeFileSync(path.join(dir, old), JSON.stringify({
+      ...terrain, scrapedAt: "2026-12-07T18:00:00Z",
+      GroomingAreas: [{Name: "East", Trails: [
+        {...current, IsGroomed: false}, {...current, Id: 2, Name: "Retired"}
+      ], Lifts: []}],
+    }));
+    const file = "vail/trails/index.json";
+    const plan = (value) => publicationPlan(
+      {collectedAt: now.toISOString(), records: [{...record, terrain: value}]},
+      dir, [old, file], now,
+    );
+    const result = plan(terrain).get(file);
+    assert.equal(result.lastUpdated, feed.Date);
+    assert.equal(result.trailCount, 1);
+    assert.deepEqual(result.trails[0], {
+      name: "Pine", slug: "pine", difficulty: "Blue", area: "East",
+      isOpen: true, isGroomedToday: true, groomingPercentage: 50,
+      currentStreak: 1, longestStreak: 1,
+    });
+    assert(!plan(null).has(file));
+    assert(!plan({...terrain, coverageScope: "partial"}).has(file));
+    assert(allowed(file, now));
+    assert(!allowed("vail/trails/data/pine.json", now));
+    assert(!allowed("vail/trails/index.json/extra", now));
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
